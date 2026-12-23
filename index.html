@@ -7,58 +7,77 @@
 <body>
     <input type="file" id="file" accept="audio/*">
     <audio id="audio" controls></audio>
-    <canvas id="canvas" width="800" height="300"></canvas>
+    <br>
+    <canvas id="canvas" width="700" height="700"></canvas>
 
     <script>
         const file = document.getElementById("file"); // file uploader
-const audio = document.getElementById("audio"); // you play audio through this
-const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
-const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
-file.onchange = () => { // makes the function run whenever you upload a file
-    if (!file.files.length) return; // only run if a file was selected
+        const audio = document.getElementById("audio"); // you play audio through this
+        const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
+        const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
 
-    audio.src = URL.createObjectURL(file.files[0]); // turn your audio into usable data for your script
-};
-let audioCtx; // lets us interact with the browser's audio
-let analyzer; // the audio analyzer!
-let data; // frequency data
-audio.onplay = () => { // upon playing the song
-    if (!audioCtx) { // make sure everything is only initialized once
-        audioCtx = new AudioContext(); // if the browser-audio connection doesn't exist, create it!
+        const image = new Image(); // the picture in the middle
+        image.onload = () => { if (!audioCtx) drawImageInMiddle(); }; // show it before the song plays
+        const size = 300; // width and height of the square
 
-        const source = audioCtx.createMediaElementSource(audio); // audio source
-        analyzer = audioCtx.createAnalyser();
+        let audioCtx;
+        let analyzer;
+        let data;
 
-        source.connect(analyzer); // connect analyzer to the audio 
-        analyzer.connect(audioCtx.destination); // send to your speakers
+        image.src = "squre.png";
 
-        analyzer.fftSize = 128; // scary fast fourier transform, the math that lets this happen
+        file.onchange = () => {
+            if (!file.files.length) return;
+            audio.src = URL.createObjectURL(file.files[0]);
+        };
 
-        data = new Uint8Array(analyzer.frequencyBinCount); // array of frequencies!
+        audio.onplay = () => {
+            if (!audioCtx) { // only set up once
+                audioCtx = new AudioContext();
 
-        draw();
-    }
+                const source = audioCtx.createMediaElementSource(audio);
+                analyzer = audioCtx.createAnalyser();
+                source.connect(analyzer);
+                analyzer.connect(audioCtx.destination);
 
-    audioCtx.resume();
-};
-function draw() { requestAnimationFrame(draw);// define a function called 'draw'
-    analyzer.getByteFrequencyData(data);
+                analyzer.fftSize = 128;
+                data = new Uint8Array(analyzer.frequencyBinCount);
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
+                draw();
+            }
+            audioCtx.resume();
+        };
 
-    const barWidth = canvas.width / data.length; // define a bar width
+        function drawImageInMiddle() {
+            const corner = (canvas.width - size) / 2;
+            if (image.naturalWidth) ctx.drawImage(image, corner, corner, size, size);
+        }
 
-    for (let i = 0; i < data.length; i++) { // loop through all frequencies in our data
-        const height = data[i];
+        function draw() {
+            requestAnimationFrame(draw);
+            analyzer.getByteFrequencyData(data);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        ctx.fillRect(
-            i * barWidth,
-            canvas.height - height,
-            barWidth - 1,
-            height
-        ); // create one bar!
-    }
-}
+            const barWidth = size / data.length;
+            const maxHeight = (canvas.width - size) / 2; // room between square and canvas edge
+
+            for (let side = 0; side < 4; side++) { // top, right, bottom, left
+                ctx.save();
+                ctx.translate(canvas.width / 2, canvas.height / 2); // move to the center
+                ctx.rotate(side * Math.PI / 2); // turn a quarter each time
+
+                for (let i = 0; i < data.length; i++) {
+                    const height = (data[i] / 255) * maxHeight;
+                    const hue = (side * data.length + i) * 360 / (data.length * 4) + Date.now() / 10;
+
+                    ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+                    ctx.fillRect(-size / 2 + i * barWidth, -size / 2 - height, barWidth - 1, height);
+                }
+                ctx.restore();
+            }
+
+            drawImageInMiddle();
+        }
     </script>
 </body>
 </html>
